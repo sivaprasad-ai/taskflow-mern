@@ -102,7 +102,13 @@ cd client && npm test        # component tests
 
 ## Screenshots
 
-_Add screenshots here: login page, dashboard, task form._ (e.g. `docs/dashboard.png`)
+| Login | Dashboard |
+|---|---|
+| ![Login](docs/login.png) | ![Dashboard](docs/dashboard.png) |
+
+| Filtering by priority | New task form |
+|---|---|
+| ![Filtered](docs/filtered.png) | ![Task form](docs/task-form.png) |
 
 ## AI development experience – Code0
 
