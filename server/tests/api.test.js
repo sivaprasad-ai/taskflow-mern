@@ -122,6 +122,20 @@ describe('tasks', () => {
     status(await request(app).patch(`/api/tasks/${id}`).set(auth(token)).send({ priority: 'urgent' }), 400);
   });
 
+  it('clears an existing dueDate with null via PATCH and updates overdue stats', async () => {
+    const token = await register();
+    const { body } = await request(app).post('/api/tasks').set(auth(token)).send({ title: 'Overdue', dueDate: '2020-01-01' });
+    const before = await request(app).get('/api/tasks/stats').set(auth(token));
+    assert.equal(before.body.overdue, 1);
+
+    const cleared = await request(app).patch(`/api/tasks/${body.task.id}`).set(auth(token)).send({ dueDate: null });
+    status(cleared, 200);
+    assert.equal(cleared.body.task.dueDate, null);
+
+    const after = await request(app).get('/api/tasks/stats').set(auth(token));
+    assert.equal(after.body.overdue, 0);
+  });
+
   it('deletes a task', async () => {
     const token = await register();
     const { body } = await request(app).post('/api/tasks').set(auth(token)).send({ title: 'T' });
@@ -179,6 +193,13 @@ describe('tasks', () => {
       const res = await request(app).get('/api/tasks?limit=2&page=2').set(auth(token));
       match(res.body, { total: 3, pages: 2, page: 2 });
       assert.equal(res.body.tasks.length, 1);
+    });
+
+    it('returns empty tasks when page is beyond the last page', async () => {
+      const res = await request(app).get('/api/tasks?limit=2&page=99').set(auth(token));
+      status(res, 200);
+      match(res.body, { total: 3, pages: 2, page: 99 });
+      assert.equal(res.body.tasks.length, 0);
     });
 
     it('sorts by priority (high first)', async () => {

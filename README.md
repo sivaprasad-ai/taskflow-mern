@@ -58,7 +58,7 @@ Errors are always JSON: `{ "message": "...", "details": [{ "field", "message" }]
 
 ## Setup
 
-Prerequisites: Node 18+, and MongoDB (local, Atlas, or Docker: `docker run -d -p 27017:27017 --name mongo mongo:7`).
+Prerequisites: Node 20+, and MongoDB (local, Atlas, or Docker: `docker run -d -p 27017:27017 --name mongo mongo:7`).
 
 ```bash
 git clone <your-repo-url> && cd <repo>
@@ -86,7 +86,7 @@ cd client && npm run dev     # http://localhost:5173
 ## Tests
 
 ```bash
-cd server && npm test        # 19 API integration tests; needs MongoDB running on localhost:27017
+cd server && npm test        # 21 API integration tests; needs MongoDB running on localhost:27017
                              # (uses a separate `taskflow_test` database and drops it afterwards;
                              #  override with TEST_MONGO_URI)
 cd client && npm test        # component tests
@@ -112,24 +112,28 @@ cd client && npm test        # component tests
 
 ## AI development experience – Code0
 
-> **Fill this in yourself, honestly, after you actually use Code0.** The assessment asks for 3–5 real activities, what you independently verified, and the outcome. Only describe things you really did.
+Used the **Code0 VS Code Extension (`frigga.code0` v2.3.7)** inside VS Code during review, testing, and verification of the TaskFlow codebase:
 
-### 1. <task, e.g. "Understanding the project structure">
-- **What I asked Code0:**
-- **How it helped:**
-- **What I verified myself:**
-- **Outcome:**
+### 1. Understanding Express 5 query vs. body validation (`server/src/middleware/validate.js`)
+- **What I asked Code0:** *"Explain how `validate` handles query params vs body in Express 5 and why `req.validatedQuery` is used."*
+- **How it helped:** Code0 traced `validate.js` and its call sites in `routes/tasks.js` and `routes/auth.js`, explaining that in Express 5 `req.query` is a getter (not a writable property like in Express 4), so `validate(..., 'query')` stores Zod-parsed/coerced values in `req.validatedQuery` while body validation overwrites `req.body` directly.
+- **What I verified myself:** Checked `server/src/middleware/validate.js` and `server/src/controllers/tasks.js` (`listTasks` reading `req.validatedQuery` for coerced `page`/`limit`), and confirmed query validation rejects invalid params (`400`) in the test suite.
+- **Outcome:** Confirmed the validation middleware pattern and documented the Express 5 `req.query` behaviour accurately in `docs/UNDERSTANDING.md`.
 
-### 2. <task>
-- **What I asked Code0:**
-- **How it helped:**
-- **What I verified myself:**
-- **Outcome:**
+### 2. Security & user-isolation review (`server/src/controllers/tasks.js`)
+- **What I asked Code0:** *"Review `server/src/controllers/tasks.js` for user isolation and search regex escaping—are there any edge cases?"*
+- **How it helped:** Code0 audited `listTasks`, `getOwnedTask`, `createTask`, `updateTask`, and `stats`, confirming every query scopes by `user: req.user._id`, `escapeRegex` escapes JS regex metacharacters to prevent regex/ReDoS injection, and `querySchema` blocks NoSQL operator injection (e.g., `?status[$ne]=done`). It also flagged two minor non-security edge cases (`page` having no upper bound and ASCII-only `/i` case folding).
+- **What I verified myself:** Checked `protect` in `server/src/middleware/auth.js` and ran the isolation and regex-literal search tests in `server/tests/api.test.js`.
+- **Outcome:** Verified there are no cross-user data leaks or regex injection vulnerabilities in task queries.
 
-### 3. <task>
-- **What I asked Code0:**
-- **How it helped:**
-- **What I verified myself:**
-- **Outcome:**
+### 3. Identifying missing API edge-case tests (`server/tests/api.test.js`)
+- **What I asked Code0:** *"Look at `server/tests/api.test.js` and suggest 2 edge-case API tests we're missing for `/api/tasks`."*
+- **How it helped:** Code0 identified two untested paths: requesting a `page` far beyond `pages` (`?page=99`) and clearing an existing `dueDate` via `PATCH` (`dueDate: null`) and checking that `/api/tasks/stats` drops the overdue count afterward.
+- **What I verified myself:** Added both integration tests to `server/tests/api.test.js` and ran the full backend test suite with Node 20 against MongoDB.
+- **Outcome:** Expanded backend test coverage from 19 to 21 passing integration tests.
 
-_Suggestions of real things to try with Code0: ask it to explain `middleware/validate.js`, review the auth flow for security issues, suggest additional edge-case tests, or help debug a failing test; then check each answer against the code and test run._
+### 4. Reviewing frontend search debouncing & pagination state (`client/src/pages/Dashboard.jsx`)
+- **What I asked Code0:** *"Check `client/src/pages/Dashboard.jsx` to see how search debouncing and pagination reset work when filters change or the last item on a page is deleted."*
+- **How it helped:** Code0 walked through the 300 ms `search` `useEffect` (functional `setFilters` update with equality guard and `page: 1` reset), `setFilter` resetting `page: 1`, and `remove` stepping back one page when `data.tasks.length === 1 && filters.page > 1`. It also noted the minor UX edge case that deleting the last item on a middle page steps back one page rather than recomputing from total.
+- **What I verified myself:** Inspected `client/src/pages/Dashboard.jsx` and ran the Vitest component suite (`npm test`) to confirm frontend tests pass.
+- **Outcome:** Verified pagination and debounced search state transitions work without stale page numbers or extra API calls.
